@@ -114,6 +114,7 @@ class ASPMS_DB {
 		if ( get_option( 'aspms_db_version' ) !== ASPMS_VERSION ) {
 			self::create_tables();
 			ASPMS_Seeder::seed_demo_data();
+			ASPMS_App::ensure_frontend_page();
 		}
 	}
 
