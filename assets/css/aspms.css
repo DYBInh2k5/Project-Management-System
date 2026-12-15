@@ -746,3 +746,131 @@
 		box-shadow: none !important;
 	}
 }
+
+/* =========================================================
+   v1.2 UI Polish: Dark Mode, Column Accents & Animations
+   ========================================================= */
+.aspms-app.aspms-dark {
+	--aspms-bg: #0b1120;
+	--aspms-surface: #111827;
+	--aspms-border: #1f2937;
+	--aspms-text: #f1f5f9;
+	--aspms-muted: #94a3b8;
+	--aspms-primary: #3b82f6;
+	--aspms-primary-hover: #2563eb;
+	--aspms-primary-soft: rgba(59, 130, 246, 0.14);
+	--aspms-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.aspms-app.aspms-dark .aspms-kanban-col {
+	background: #0f172a;
+}
+
+.aspms-app.aspms-dark .aspms-drop-zone {
+	background: #0f172a;
+	border-color: #334155;
+}
+
+.aspms-app.aspms-dark .aspms-row:hover {
+	background: #1e293b;
+}
+
+.aspms-app.aspms-dark .aspms-points,
+.aspms-app.aspms-dark .aspms-assignee-pill,
+.aspms-app.aspms-dark .aspms-attachment-item {
+	background: #1e293b;
+	color: #cbd5e1;
+	border-color: #334155;
+}
+
+.aspms-app.aspms-dark .aspms-btn:hover {
+	background: #1e293b;
+}
+
+.aspms-app.aspms-dark .aspms-progress-track,
+.aspms-app.aspms-dark .aspms-roadmap-bar-track {
+	background: #1e293b;
+}
+
+.aspms-app.aspms-dark .aspms-form-label,
+.aspms-app.aspms-dark .aspms-modal-section-title {
+	color: #e2e8f0;
+}
+
+/* Tab & Button Icons */
+.aspms-icon {
+	width: 15px;
+	height: 15px;
+	display: inline-block;
+	vertical-align: -2px;
+	flex-shrink: 0;
+}
+
+.aspms-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Kanban Column Top Accents & Quick Add */
+.aspms-kanban-col {
+	border-top: 3px solid #94a3b8;
+}
+.aspms-kanban-col[data-status="todo"] { border-top-color: #64748b; }
+.aspms-kanban-col[data-status="in_progress"] { border-top-color: #3b82f6; }
+.aspms-kanban-col[data-status="in_review"] { border-top-color: #f59e0b; }
+.aspms-kanban-col[data-status="done"] { border-top-color: #10b981; }
+
+.aspms-kanban-quick-add {
+	margin-top: auto;
+	border: 1px dashed var(--aspms-border);
+	background: transparent;
+	color: var(--aspms-muted);
+	padding: 8px;
+	border-radius: 8px;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.15s;
+}
+.aspms-kanban-quick-add:hover {
+	border-color: var(--aspms-primary);
+	color: var(--aspms-primary);
+	background: var(--aspms-primary-soft);
+}
+
+/* Status Distribution Stacked Bar */
+.aspms-stacked-bar {
+	display: flex;
+	height: 12px;
+	border-radius: 999px;
+	overflow: hidden;
+	background: #e2e8f0;
+	margin: 10px 0 12px;
+}
+
+.aspms-stacked-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	font-size: 12px;
+	color: var(--aspms-muted);
+}
+
+.aspms-legend-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	display: inline-block;
+	margin-right: 5px;
+}
+
+/* Modal Entrance Animation */
+@keyframes aspmsModalIn {
+	from { opacity: 0; transform: translateY(8px) scale(0.98); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.aspms-modal {
+	animation: aspmsModalIn 0.16s ease-out;
+}

@@ -10,6 +10,7 @@
 	const state = {
 		tab: 'overview',
 		fullscreen: false,
+		darkMode: localStorage.getItem('aspms_dark') === '1',
 		projects: [],
 		selectedProjectId: null,
 		sprints: [],
@@ -39,6 +40,19 @@
 		},
 		sprintStatus: { active: 'Đang chạy', planning: 'Lập kế hoạch', completed: 'Đã hoàn thành' },
 		scrumRole: { po: 'Product Owner', sm: 'Scrum Master', dev: 'Developer / Member' },
+	};
+
+	const ICONS = {
+		chart: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
+		kanban: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="15" rx="1"/></svg>',
+		sprint: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
+		list: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
+		check: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+		map: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="15" y2="6"/><line x1="7" y1="12" x2="21" y2="12"/><line x1="5" y1="18" x2="17" y2="18"/></svg>',
+		folder: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+		settings: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+		moon: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+		sun: '<svg class="aspms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>',
 	};
 
 	function canManage() {
@@ -181,6 +195,7 @@
 		const project = getSelectedProject();
 		const roleLabel = LABELS.scrumRole[ASPMS_CONFIG.currentUser?.scrum_role || 'dev'] || 'Member';
 		root.classList.toggle('aspms-fullscreen', state.fullscreen);
+		root.classList.toggle('aspms-dark', state.darkMode);
 
 		root.innerHTML = `
 			<div class="aspms-topbar">
@@ -197,18 +212,19 @@
 					</select>
 					${canManage() ? '<button class="aspms-btn" id="aspms-btn-new-project">+ Dự án</button>' : ''}
 					${project ? '<button class="aspms-btn aspms-btn-primary" id="aspms-btn-new-task">+ Tạo Task / Story</button>' : ''}
+					<button class="aspms-btn" id="aspms-btn-dark" title="Đổi giao diện Sáng / Tối">${state.darkMode ? ICONS.sun : ICONS.moon}</button>
 					<button class="aspms-btn" id="aspms-btn-fullscreen" title="Chế độ toàn màn hình">${state.fullscreen ? 'Thu gọn' : 'Toàn màn hình'}</button>
 				</div>
 			</div>
 			<div class="aspms-nav">
-				<button class="aspms-tab ${state.tab === 'overview' ? 'active' : ''}" data-tab="overview">Theo dõi tiến độ</button>
-				<button class="aspms-tab ${state.tab === 'kanban' ? 'active' : ''}" data-tab="kanban">Kanban Board</button>
-				<button class="aspms-tab ${state.tab === 'planning' ? 'active' : ''}" data-tab="planning">Sprint Planning</button>
-				<button class="aspms-tab ${state.tab === 'backlog' ? 'active' : ''}" data-tab="backlog">Product Backlog</button>
-				<button class="aspms-tab ${state.tab === 'my_tasks' ? 'active' : ''}" data-tab="my_tasks">Việc của tôi (${state.myTasks.filter((t) => t.status !== 'done').length})</button>
-				<button class="aspms-tab ${state.tab === 'roadmap' ? 'active' : ''}" data-tab="roadmap">Roadmap</button>
-				<button class="aspms-tab ${state.tab === 'projects' ? 'active' : ''}" data-tab="projects">Dự án (${state.projects.length})</button>
-				${canManage() ? `<button class="aspms-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">Cài đặt & Phân quyền</button>` : ''}
+				<button class="aspms-tab ${state.tab === 'overview' ? 'active' : ''}" data-tab="overview">${ICONS.chart} Theo dõi tiến độ</button>
+				<button class="aspms-tab ${state.tab === 'kanban' ? 'active' : ''}" data-tab="kanban">${ICONS.kanban} Kanban Board</button>
+				<button class="aspms-tab ${state.tab === 'planning' ? 'active' : ''}" data-tab="planning">${ICONS.sprint} Sprint Planning</button>
+				<button class="aspms-tab ${state.tab === 'backlog' ? 'active' : ''}" data-tab="backlog">${ICONS.list} Product Backlog</button>
+				<button class="aspms-tab ${state.tab === 'my_tasks' ? 'active' : ''}" data-tab="my_tasks">${ICONS.check} Việc của tôi (${state.myTasks.filter((t) => t.status !== 'done').length})</button>
+				<button class="aspms-tab ${state.tab === 'roadmap' ? 'active' : ''}" data-tab="roadmap">${ICONS.map} Roadmap</button>
+				<button class="aspms-tab ${state.tab === 'projects' ? 'active' : ''}" data-tab="projects">${ICONS.folder} Dự án (${state.projects.length})</button>
+				${canManage() ? `<button class="aspms-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">${ICONS.settings} Cài đặt & Phân quyền</button>` : ''}
 			</div>
 			<div class="aspms-main" id="aspms-main-content"></div>
 		`;
@@ -234,6 +250,11 @@
 		if (newTaskBtn) {
 			newTaskBtn.addEventListener('click', () => openTaskModal());
 		}
+		document.getElementById('aspms-btn-dark').addEventListener('click', () => {
+			state.darkMode = !state.darkMode;
+			localStorage.setItem('aspms_dark', state.darkMode ? '1' : '0');
+			render();
+		});
 		document.getElementById('aspms-btn-fullscreen').addEventListener('click', () => {
 			state.fullscreen = !state.fullscreen;
 			render();
@@ -333,6 +354,11 @@
 				</div>
 			</div>
 
+			<div class="aspms-card" style="margin-bottom:20px">
+				<div class="aspms-card-title">Phân bổ trạng thái công việc (${a.total_tasks} tasks)</div>
+				${renderStatusStackedBar(a.status_counts, a.total_tasks)}
+			</div>
+
 			<div class="aspms-grid-2">
 				<div class="aspms-card">
 					<div class="aspms-card-title">
@@ -370,6 +396,29 @@
 							: '<div class="aspms-empty">Chưa có hoạt động nào.</div>'
 					}
 				</div>
+			</div>
+		`;
+	}
+
+	function renderStatusStackedBar(counts, total) {
+		if (!total) return '<div class="aspms-empty" style="padding:12px">Chưa có công việc nào.</div>';
+		const segments = [
+			{ key: 'done', label: 'Hoàn thành', color: '#10b981' },
+			{ key: 'in_review', label: 'Đang Review', color: '#f59e0b' },
+			{ key: 'in_progress', label: 'Đang làm', color: '#3b82f6' },
+			{ key: 'todo', label: 'Cần làm', color: '#64748b' },
+			{ key: 'backlog', label: 'Backlog', color: '#cbd5e1' },
+		];
+		return `
+			<div class="aspms-stacked-bar">
+				${segments.map((s) => {
+					const val = Number(counts?.[s.key] || 0);
+					const pct = (val / total) * 100;
+					return pct > 0 ? `<div style="width:${pct}%;background:${s.color}" title="${s.label}: ${val} tasks"></div>` : '';
+				}).join('')}
+			</div>
+			<div class="aspms-stacked-legend">
+				${segments.map((s) => `<span><i class="aspms-legend-dot" style="background:${s.color}"></i>${s.label}: <strong>${counts?.[s.key] || 0}</strong></span>`).join('')}
 			</div>
 		`;
 	}
@@ -503,13 +552,15 @@
 				${cols
 					.map((col) => {
 						const colTasks = sprintTasks.filter((t) => t.status === col.key);
+						const colPts = colTasks.reduce((sum, t) => sum + Number(t.story_points || 0), 0);
 						return `
 							<div class="aspms-kanban-col" data-status="${col.key}">
 								<div class="aspms-kanban-header">
 									<span>${col.title}</span>
-									<span class="aspms-points">${colTasks.length}</span>
+									<span class="aspms-points">${colTasks.length} • ${colPts} pt</span>
 								</div>
 								${colTasks.map(renderKanbanCard).join('')}
+								<button class="aspms-kanban-quick-add" data-quick-status="${col.key}" data-quick-sprint="${activeSprint.id}">+ Thêm task</button>
 							</div>
 						`;
 					})
@@ -576,6 +627,15 @@
 			el.addEventListener('click', () => {
 				const task = state.tasks.find((t) => Number(t.id) === Number(el.dataset.editTask));
 				if (task) openTaskModal(task);
+			});
+		});
+
+		root.querySelectorAll('.aspms-kanban-quick-add').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				openTaskModal(null, {
+					sprint_id: Number(btn.dataset.quickSprint),
+					status: btn.dataset.quickStatus,
+				});
 			});
 		});
 
@@ -757,6 +817,15 @@
 			});
 		});
 
+		root.querySelectorAll('.aspms-kanban-quick-add').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				openTaskModal(null, {
+					sprint_id: Number(btn.dataset.quickSprint),
+					status: btn.dataset.quickStatus,
+				});
+			});
+		});
+
 		root.querySelectorAll('[draggable="true"][data-task-id]').forEach((row) => {
 			row.addEventListener('dragstart', () => {
 				state.draggedTaskId = Number(row.dataset.taskId);
@@ -872,6 +941,15 @@
 			el.addEventListener('click', () => {
 				const task = state.tasks.find((t) => Number(t.id) === Number(el.dataset.editTask));
 				if (task) openTaskModal(task);
+			});
+		});
+
+		root.querySelectorAll('.aspms-kanban-quick-add').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				openTaskModal(null, {
+					sprint_id: Number(btn.dataset.quickSprint),
+					status: btn.dataset.quickStatus,
+				});
 			});
 		});
 	}
@@ -1267,9 +1345,15 @@
 		);
 	}
 
-	function openTaskModal(task = null) {
+	async function openTaskModal(task = null, defaults = {}) {
 		const isEdit = Boolean(task);
 		const ptsOptions = [1, 2, 3, 5, 8, 13, 21];
+		let sprintOptions = state.sprints;
+		if (task && Number(task.project_id) !== Number(state.selectedProjectId)) {
+			sprintOptions = await api(`/sprints?project_id=${task.project_id}`).catch(() => state.sprints);
+		}
+		const initSprintId = task ? task.sprint_id : (defaults.sprint_id || '');
+		const initStatus = task ? task.status : (defaults.status || 'backlog');
 		showModal(
 			`
 			<div class="aspms-modal-header">
@@ -1318,13 +1402,13 @@
 					<label class="aspms-form-label">Sprint</label>
 					<select class="aspms-select" id="m-t-sprint">
 						<option value="">Product Backlog</option>
-						${state.sprints.map((s) => `<option value="${s.id}" ${Number(task?.sprint_id || 0) === Number(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+						${sprintOptions.map((s) => `<option value="${s.id}" ${Number(initSprintId || 0) === Number(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
 					</select>
 				</div>
 				<div class="aspms-form-group">
 					<label class="aspms-form-label">Trạng thái</label>
 					<select class="aspms-select" id="m-t-status">
-						${Object.entries(LABELS.status).map(([k, v]) => `<option value="${k}" ${(task?.status || 'backlog') === k ? 'selected' : ''}>${v}</option>`).join('')}
+						${Object.entries(LABELS.status).map(([k, v]) => `<option value="${k}" ${initStatus === k ? 'selected' : ''}>${v}</option>`).join('')}
 					</select>
 				</div>
 			</div>

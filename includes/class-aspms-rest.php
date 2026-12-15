@@ -417,7 +417,7 @@ class ASPMS_REST {
 				(SELECT COALESCE(SUM(t.story_points), 0) FROM $t_table t WHERE t.sprint_id = s.id AND t.status = 'done') AS done_points
 			FROM $s_table s
 			$where
-			ORDER BY FIELD(s.status, 'active', 'planning', 'completed'), s.id DESC",
+			ORDER BY CASE s.status WHEN 'active' THEN 1 WHEN 'planning' THEN 2 ELSE 3 END, s.id DESC",
 			ARRAY_A
 		);
 
@@ -610,7 +610,14 @@ class ASPMS_REST {
 		$project = $wpdb->get_row( $wpdb->prepare( "SELECT project_key FROM $p_table WHERE id = %d", $project_id ), ARRAY_A );
 		$key     = $project ? $project['project_key'] : 'TASK';
 
-		$next_num  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) + 1 FROM $t_table WHERE project_id = %d", $project_id ) );
+		$existing_codes = $wpdb->get_col( $wpdb->prepare( "SELECT task_code FROM $t_table WHERE project_id = %d", $project_id ) );
+		$max_num        = 0;
+		foreach ( $existing_codes as $code ) {
+			if ( preg_match( '/-(\d+)$/', (string) $code, $m ) ) {
+				$max_num = max( $max_num, (int) $m[1] );
+			}
+		}
+		$next_num  = $max_num + 1;
 		$task_code = $key . '-' . $next_num;
 
 		$sprint_id = ! empty( $params['sprint_id'] ) ? (int) $params['sprint_id'] : null;
@@ -935,7 +942,7 @@ class ASPMS_REST {
 				LEFT JOIN $p_table p ON p.id = t.project_id
 				LEFT JOIN $s_table s ON s.id = t.sprint_id
 				WHERE t.assignee_id = %d
-				ORDER BY FIELD(t.status, 'in_progress', 'in_review', 'todo', 'backlog', 'done'), t.due_date ASC, t.id DESC",
+				ORDER BY CASE t.status WHEN 'in_progress' THEN 1 WHEN 'in_review' THEN 2 WHEN 'todo' THEN 3 WHEN 'backlog' THEN 4 ELSE 5 END, t.due_date ASC, t.id DESC",
 				$uid
 			),
 			ARRAY_A
