@@ -634,3 +634,115 @@
 	z-index: 100000;
 	box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
 }
+
+/* Fullscreen App Mode */
+.aspms-app.aspms-fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: 99990;
+	border-radius: 0;
+	border: none;
+	min-height: 100vh;
+}
+
+/* Overdue / Due date badges */
+.aspms-due-overdue { background: #fee2e2; color: #b91c1c; }
+.aspms-due-soon { background: #fef3c7; color: #b45309; }
+.aspms-due-ok { background: #f1f5f9; color: #475569; }
+
+/* Roadmap Timeline */
+.aspms-roadmap {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.aspms-roadmap-row {
+	background: var(--aspms-surface);
+	border: 1px solid var(--aspms-border);
+	border-radius: 8px;
+	padding: 14px 16px;
+}
+
+.aspms-roadmap-bar-track {
+	position: relative;
+	height: 22px;
+	background: #f1f5f9;
+	border-radius: 6px;
+	overflow: hidden;
+	margin-top: 8px;
+}
+
+.aspms-roadmap-bar {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	background: linear-gradient(90deg, #3b82f6, #2563eb);
+	border-radius: 6px;
+	display: flex;
+	align-items: center;
+	padding: 0 10px;
+	color: #fff;
+	font-size: 11.5px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.aspms-roadmap-bar.completed {
+	background: linear-gradient(90deg, #22c55e, #16a34a);
+}
+
+.aspms-roadmap-bar.planning {
+	background: linear-gradient(90deg, #818cf8, #6366f1);
+}
+
+/* Comments & Attachments inside Task Modal */
+.aspms-modal-section {
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid var(--aspms-border);
+}
+
+.aspms-modal-section-title {
+	font-size: 13px;
+	font-weight: 700;
+	margin: 0 0 10px 0;
+	color: #1e293b;
+}
+
+.aspms-attachment-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 10px;
+	background: #f8fafc;
+	border: 1px solid var(--aspms-border);
+	border-radius: 6px;
+	margin-bottom: 6px;
+	font-size: 12.5px;
+}
+
+.aspms-comment-item {
+	display: flex;
+	gap: 10px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--aspms-border);
+}
+
+.aspms-comment-item:last-child {
+	border-bottom: none;
+}
+
+/* Print Report Styles */
+@media print {
+	.aspms-topbar-actions,
+	.aspms-nav,
+	.aspms-btn {
+		display: none !important;
+	}
+	.aspms-app {
+		border: none !important;
+		box-shadow: none !important;
+	}
+}

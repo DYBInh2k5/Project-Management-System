@@ -1,4 +1,4 @@
-/* Agile Scrum PMS - Frontend Application */
+/* Agile Scrum PMS - Frontend Application v1.1.0 */
 (function () {
 	'use strict';
 
@@ -9,12 +9,15 @@
 
 	const state = {
 		tab: 'overview',
+		fullscreen: false,
 		projects: [],
 		selectedProjectId: null,
 		sprints: [],
 		tasks: [],
+		myTasks: [],
 		users: [],
 		analytics: null,
+		settings: { email_enabled: true, webhook_url: '' },
 		filters: {
 			search: '',
 			type: 'all',
@@ -35,17 +38,25 @@
 			done: 'Hoàn thành',
 		},
 		sprintStatus: { active: 'Đang chạy', planning: 'Lập kế hoạch', completed: 'Đã hoàn thành' },
+		scrumRole: { po: 'Product Owner', sm: 'Scrum Master', dev: 'Developer / Member' },
 	};
+
+	function canManage() {
+		return Boolean(ASPMS_CONFIG.currentUser && ASPMS_CONFIG.currentUser.can_manage);
+	}
 
 	// --- API Helper ---
 	async function api(path, options = {}) {
+		const isFormData = options.body instanceof FormData;
+		const headers = { 'X-WP-Nonce': ASPMS_CONFIG.nonce };
+		if (!isFormData) {
+			headers['Content-Type'] = 'application/json';
+		}
+
 		const res = await fetch(ASPMS_CONFIG.restUrl + path, {
 			method: options.method || 'GET',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-WP-Nonce': ASPMS_CONFIG.nonce,
-			},
-			body: options.body ? JSON.stringify(options.body) : undefined,
+			headers,
+			body: isFormData ? options.body : options.body ? JSON.stringify(options.body) : undefined,
 		});
 		const data = await res.json().catch(() => ({}));
 		if (!res.ok) {
@@ -78,12 +89,57 @@
 		return state.projects.find((p) => Number(p.id) === Number(state.selectedProjectId)) || null;
 	}
 
+	function dueBadge(dueDate, status) {
+		if (!dueDate || status === 'done') return '';
+		const today = new Date();
+		today.setHours(0, 0, 0, 0);
+		const due = new Date(dueDate + 'T00:00:00');
+		const diffDays = Math.round((due - today) / 86400000);
+		if (diffDays < 0) return `<span class="aspms-badge aspms-due-overdue">Quá hạn ${Math.abs(diffDays)}d</span>`;
+		if (diffDays <= 2) return `<span class="aspms-badge aspms-due-soon">Hạn ${dueDate}</span>`;
+		return `<span class="aspms-badge aspms-due-ok">${dueDate}</span>`;
+	}
+
+	function exportBacklogCSV() {
+		const project = getSelectedProject();
+		const rows = [['Mã', 'Tiêu đề', 'Loại', 'Độ ưu tiên', 'Trạng thái', 'Story Points', 'Người thực hiện', 'Hạn chót']];
+		state.tasks.forEach((t) => {
+			const u = t.assignee_id ? getUser(t.assignee_id) : null;
+			rows.push([
+				t.task_code,
+				`"${String(t.title || '').replace(/"/g, '""')}"`,
+				LABELS.type[t.type] || t.type,
+				LABELS.priority[t.priority] || t.priority,
+				LABELS.status[t.status] || t.status,
+				t.story_points,
+				`"${u ? u.name : 'Chưa giao'}"`,
+				t.due_date || '',
+			]);
+		});
+		const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
+		const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = `${project ? project.project_key : 'backlog'}-tasks.csv`;
+		a.click();
+		URL.revokeObjectURL(url);
+		toast('Đã xuất file CSV!');
+	}
+
 	// --- Data Loading ---
 	async function loadInitial() {
 		try {
-			const [projects, users] = await Promise.all([api('/projects'), api('/users')]);
+			const requests = [api('/projects'), api('/users'), api('/my-tasks')];
+			if (canManage()) {
+				requests.push(api('/settings'));
+			}
+			const [projects, users, myTasks, settings] = await Promise.all(requests);
 			state.projects = projects;
 			state.users = users;
+			state.myTasks = myTasks;
+			if (settings) state.settings = settings;
+
 			if (!state.selectedProjectId && projects.length > 0) {
 				state.selectedProjectId = Number(projects[0].id);
 			}
@@ -113,7 +169,9 @@
 	}
 
 	async function refreshAll() {
-		state.projects = await api('/projects');
+		const [projects, myTasks] = await Promise.all([api('/projects'), api('/my-tasks')]);
+		state.projects = projects;
+		state.myTasks = myTasks;
 		await loadProjectData();
 		render();
 	}
@@ -121,21 +179,25 @@
 	// --- Render Shell ---
 	function render() {
 		const project = getSelectedProject();
+		const roleLabel = LABELS.scrumRole[ASPMS_CONFIG.currentUser?.scrum_role || 'dev'] || 'Member';
+		root.classList.toggle('aspms-fullscreen', state.fullscreen);
+
 		root.innerHTML = `
 			<div class="aspms-topbar">
 				<div class="aspms-brand">
 					<div class="aspms-logo">AS</div>
 					<div>
 						<div class="aspms-brand-title">Agile Scrum PMS</div>
-						<div class="aspms-brand-sub">${project ? `[${esc(project.project_key)}] ${esc(project.name)}` : 'Chưa có dự án'}</div>
+						<div class="aspms-brand-sub">${project ? `[${esc(project.project_key)}] ${esc(project.name)}` : 'Chưa có dự án'} • ${esc(roleLabel)}</div>
 					</div>
 				</div>
 				<div class="aspms-topbar-actions">
 					<select id="aspms-project-select" class="aspms-select" title="Chọn dự án">
 						${state.projects.map((p) => `<option value="${p.id}" ${Number(p.id) === Number(state.selectedProjectId) ? 'selected' : ''}>[${esc(p.project_key)}] ${esc(p.name)}</option>`).join('')}
 					</select>
-					<button class="aspms-btn" id="aspms-btn-new-project">+ Dự án</button>
+					${canManage() ? '<button class="aspms-btn" id="aspms-btn-new-project">+ Dự án</button>' : ''}
 					${project ? '<button class="aspms-btn aspms-btn-primary" id="aspms-btn-new-task">+ Tạo Task / Story</button>' : ''}
+					<button class="aspms-btn" id="aspms-btn-fullscreen" title="Chế độ toàn màn hình">${state.fullscreen ? 'Thu gọn' : 'Toàn màn hình'}</button>
 				</div>
 			</div>
 			<div class="aspms-nav">
@@ -143,7 +205,10 @@
 				<button class="aspms-tab ${state.tab === 'kanban' ? 'active' : ''}" data-tab="kanban">Kanban Board</button>
 				<button class="aspms-tab ${state.tab === 'planning' ? 'active' : ''}" data-tab="planning">Sprint Planning</button>
 				<button class="aspms-tab ${state.tab === 'backlog' ? 'active' : ''}" data-tab="backlog">Product Backlog</button>
-				<button class="aspms-tab ${state.tab === 'projects' ? 'active' : ''}" data-tab="projects">Quản lý Dự án (${state.projects.length})</button>
+				<button class="aspms-tab ${state.tab === 'my_tasks' ? 'active' : ''}" data-tab="my_tasks">Việc của tôi (${state.myTasks.filter((t) => t.status !== 'done').length})</button>
+				<button class="aspms-tab ${state.tab === 'roadmap' ? 'active' : ''}" data-tab="roadmap">Roadmap</button>
+				<button class="aspms-tab ${state.tab === 'projects' ? 'active' : ''}" data-tab="projects">Dự án (${state.projects.length})</button>
+				${canManage() ? `<button class="aspms-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">Cài đặt & Phân quyền</button>` : ''}
 			</div>
 			<div class="aspms-main" id="aspms-main-content"></div>
 		`;
@@ -161,11 +226,18 @@
 				render();
 			});
 		}
-		document.getElementById('aspms-btn-new-project').addEventListener('click', () => openProjectModal());
+		const newProjBtn = document.getElementById('aspms-btn-new-project');
+		if (newProjBtn) {
+			newProjBtn.addEventListener('click', () => openProjectModal());
+		}
 		const newTaskBtn = document.getElementById('aspms-btn-new-task');
 		if (newTaskBtn) {
 			newTaskBtn.addEventListener('click', () => openTaskModal());
 		}
+		document.getElementById('aspms-btn-fullscreen').addEventListener('click', () => {
+			state.fullscreen = !state.fullscreen;
+			render();
+		});
 		root.querySelectorAll('.aspms-tab').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				state.tab = btn.dataset.tab;
@@ -183,6 +255,16 @@
 			bindProjectsEvents();
 			return;
 		}
+		if (state.tab === 'my_tasks') {
+			main.innerHTML = renderMyTasksTab();
+			bindMyTasksEvents();
+			return;
+		}
+		if (state.tab === 'settings') {
+			main.innerHTML = renderSettingsTab();
+			bindSettingsEvents();
+			return;
+		}
 		if (!getSelectedProject()) {
 			main.innerHTML = `<div class="aspms-empty">Hãy tạo dự án đầu tiên để bắt đầu quản lý theo Agile/Scrum.</div>`;
 			return;
@@ -190,6 +272,7 @@
 
 		if (state.tab === 'overview') {
 			main.innerHTML = renderOverviewTab();
+			bindOverviewEvents();
 		} else if (state.tab === 'kanban') {
 			main.innerHTML = renderKanbanTab();
 			bindKanbanEvents();
@@ -199,6 +282,8 @@
 		} else if (state.tab === 'backlog') {
 			main.innerHTML = renderBacklogTab();
 			bindBacklogEvents();
+		} else if (state.tab === 'roadmap') {
+			main.innerHTML = renderRoadmapTab();
 		}
 	}
 
@@ -212,6 +297,13 @@
 		const activeSp = a.active_sprint;
 
 		return `
+			<div class="aspms-toolbar">
+				<strong style="font-size:15px">Báo cáo & Theo dõi tiến độ</strong>
+				<div class="aspms-toolbar-group">
+					<button class="aspms-btn" id="aspms-ov-export">Xuất CSV</button>
+					<button class="aspms-btn" id="aspms-ov-print">In báo cáo</button>
+				</div>
+			</div>
 			<div class="aspms-grid-4">
 				<div class="aspms-card">
 					<div class="aspms-kpi-label">Tổng tiến độ (Story Points)</div>
@@ -280,6 +372,11 @@
 				</div>
 			</div>
 		`;
+	}
+
+	function bindOverviewEvents() {
+		document.getElementById('aspms-ov-export').addEventListener('click', exportBacklogCSV);
+		document.getElementById('aspms-ov-print').addEventListener('click', () => window.print());
 	}
 
 	function renderBurndownSVG(data) {
@@ -399,7 +496,7 @@
 						<option value="all">Mọi độ ưu tiên</option>
 						${Object.entries(LABELS.priority).map(([k, v]) => `<option value="${k}" ${state.filters.priority === k ? 'selected' : ''}>${v}</option>`).join('')}
 					</select>
-					<button class="aspms-btn aspms-btn-success" id="aspms-btn-complete-sprint" data-id="${activeSprint.id}">Hoàn thành Sprint</button>
+					${canManage() ? `<button class="aspms-btn aspms-btn-success" id="aspms-btn-complete-sprint" data-id="${activeSprint.id}">Hoàn thành Sprint</button>` : ''}
 				</div>
 			</div>
 			<div class="aspms-kanban">
@@ -430,6 +527,7 @@
 					<span class="aspms-badge aspms-type-${esc(t.type)}">${esc(LABELS.type[t.type] || t.type)}</span>
 				</div>
 				<div class="aspms-kanban-card-title" data-edit-task="${t.id}">${esc(t.title)}</div>
+				<div style="margin-bottom:8px">${dueBadge(t.due_date, t.status)}</div>
 				<div class="aspms-kanban-card-footer">
 					<div style="display:flex;align-items:center;gap:6px">
 						<span class="aspms-badge aspms-prio-${esc(t.priority)}">${esc(LABELS.priority[t.priority] || t.priority)}</span>
@@ -474,7 +572,6 @@
 			});
 		}
 
-		// Card click to edit
 		root.querySelectorAll('[data-edit-task]').forEach((el) => {
 			el.addEventListener('click', () => {
 				const task = state.tasks.find((t) => Number(t.id) === Number(el.dataset.editTask));
@@ -482,15 +579,12 @@
 			});
 		});
 
-		// Drag & Drop
 		root.querySelectorAll('.aspms-kanban-card').forEach((card) => {
 			card.addEventListener('dragstart', () => {
 				state.draggedTaskId = Number(card.dataset.taskId);
 				card.classList.add('dragging');
 			});
-			card.addEventListener('dragend', () => {
-				card.classList.remove('dragging');
-			});
+			card.addEventListener('dragend', () => card.classList.remove('dragging'));
 		});
 
 		root.querySelectorAll('.aspms-kanban-col').forEach((col) => {
@@ -524,7 +618,7 @@
 					<strong style="font-size:15px">Lập kế hoạch Sprint (Sprint Planning)</strong>
 					<div style="font-size:12.5px;color:var(--aspms-muted)">Kéo thả hoặc chọn nút chuyển để đưa công việc từ Product Backlog vào Sprint.</div>
 				</div>
-				<button class="aspms-btn aspms-btn-primary" id="aspms-btn-new-sprint">+ Tạo Sprint mới</button>
+				${canManage() ? '<button class="aspms-btn aspms-btn-primary" id="aspms-btn-new-sprint">+ Tạo Sprint mới</button>' : ''}
 			</div>
 
 			<div class="aspms-planning-grid">
@@ -559,8 +653,8 @@
 														<div style="font-size:12px;color:var(--aspms-muted);margin-top:3px">${esc(sp.start_date || 'Chưa đặt')} → ${esc(sp.end_date || 'Chưa đặt')} • ${pts} Story Points</div>
 													</div>
 													<div style="display:flex;gap:6px">
-														${sp.status === 'planning' ? `<button class="aspms-btn aspms-btn-sm aspms-btn-primary" data-start-sprint="${sp.id}">Bắt đầu Sprint</button>` : ''}
-														${sp.status === 'active' ? `<button class="aspms-btn aspms-btn-sm aspms-btn-success" data-complete-sprint="${sp.id}">Hoàn thành</button>` : ''}
+														${canManage() && sp.status === 'planning' ? `<button class="aspms-btn aspms-btn-sm aspms-btn-primary" data-start-sprint="${sp.id}">Bắt đầu Sprint</button>` : ''}
+														${canManage() && sp.status === 'active' ? `<button class="aspms-btn aspms-btn-sm aspms-btn-success" data-complete-sprint="${sp.id}">Hoàn thành</button>` : ''}
 													</div>
 												</div>
 												<div class="aspms-drop-zone" data-drop-sprint="${sp.id}">
@@ -574,7 +668,7 @@
 										`;
 									})
 									.join('')
-							: '<div class="aspms-card aspms-empty">Chưa có Sprint nào. Hãy tạo Sprint mới.</div>'
+							: '<div class="aspms-card aspms-empty">Chưa có Sprint nào.</div>'
 					}
 				</div>
 			</div>
@@ -609,7 +703,8 @@
 	}
 
 	function bindPlanningEvents() {
-		document.getElementById('aspms-btn-new-sprint').addEventListener('click', () => openSprintModal());
+		const newSpBtn = document.getElementById('aspms-btn-new-sprint');
+		if (newSpBtn) newSpBtn.addEventListener('click', () => openSprintModal());
 		document.getElementById('aspms-quick-add-backlog').addEventListener('click', () => openTaskModal());
 
 		root.querySelectorAll('[data-start-sprint]').forEach((btn) => {
@@ -662,7 +757,6 @@
 			});
 		});
 
-		// Drag & Drop between Backlog and Sprints
 		root.querySelectorAll('[draggable="true"][data-task-id]').forEach((row) => {
 			row.addEventListener('dragstart', () => {
 				state.draggedTaskId = Number(row.dataset.taskId);
@@ -718,7 +812,10 @@
 						${Object.entries(LABELS.priority).map(([k, v]) => `<option value="${k}" ${state.filters.priority === k ? 'selected' : ''}>${v}</option>`).join('')}
 					</select>
 				</div>
-				<button class="aspms-btn aspms-btn-primary" id="aspms-bl-new-task">+ Thêm Backlog Item</button>
+				<div class="aspms-toolbar-group">
+					<button class="aspms-btn" id="aspms-bl-export">Xuất CSV</button>
+					<button class="aspms-btn aspms-btn-primary" id="aspms-bl-new-task">+ Thêm Backlog Item</button>
+				</div>
 			</div>
 
 			<div class="aspms-list">
@@ -736,13 +833,14 @@
 												<span class="aspms-row-title" data-edit-task="${t.id}">${esc(t.title)}</span>
 											</div>
 											<div class="aspms-row-meta">
+												${dueBadge(t.due_date, t.status)}
 												<span style="font-size:12px;color:var(--aspms-muted)">${sp ? esc(sp.name) : 'Backlog'}</span>
 												<span class="aspms-badge aspms-prio-${esc(t.priority)}">${esc(LABELS.priority[t.priority] || t.priority)}</span>
 												<span class="aspms-points">${t.story_points} pt</span>
 												<span class="aspms-assignee-pill">
 													${u ? `<img class="aspms-avatar" src="${esc(u.avatar)}" alt=""/> ${esc(u.name)}` : 'Chưa giao'}
 												</span>
-												<button class="aspms-btn aspms-btn-sm" data-edit-task="${t.id}">Sửa</button>
+												<button class="aspms-btn aspms-btn-sm" data-edit-task="${t.id}">Chi tiết</button>
 											</div>
 										</div>
 									`;
@@ -767,6 +865,7 @@
 			state.filters.priority = e.target.value;
 			renderTab();
 		});
+		document.getElementById('aspms-bl-export').addEventListener('click', exportBacklogCSV);
 		document.getElementById('aspms-bl-new-task').addEventListener('click', () => openTaskModal());
 
 		root.querySelectorAll('[data-edit-task]').forEach((el) => {
@@ -777,12 +876,133 @@
 		});
 	}
 
-	// --- 5. PROJECTS MANAGEMENT ---
+	// --- 5. MY TASKS ---
+	function renderMyTasksTab() {
+		return `
+			<div class="aspms-toolbar">
+				<div>
+					<strong style="font-size:15px">Việc của tôi (My Tasks)</strong>
+					<div style="font-size:12.5px;color:var(--aspms-muted)">Tất cả công việc được giao cho bạn xuyên suốt các dự án.</div>
+				</div>
+			</div>
+			<div class="aspms-list">
+				${
+					state.myTasks.length
+						? state.myTasks
+								.map(
+									(t) => `
+									<div class="aspms-row">
+										<div class="aspms-row-main">
+											<span class="aspms-badge aspms-type-${esc(t.type)}">${esc(LABELS.type[t.type] || t.type)}</span>
+											<span class="aspms-task-code">${esc(t.task_code)}</span>
+											<span class="aspms-row-title" data-open-my-task="${t.id}">${esc(t.title)}</span>
+										</div>
+										<div class="aspms-row-meta">
+											<span style="font-size:12px;color:var(--aspms-muted)">${esc(t.project_name || '')}${t.sprint_name ? ` • ${esc(t.sprint_name)}` : ''}</span>
+											${dueBadge(t.due_date, t.status)}
+											<select class="aspms-select aspms-my-status" data-task-id="${t.id}" style="padding:4px 8px;font-size:12px">
+												${Object.entries(LABELS.status).map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}
+											</select>
+										</div>
+									</div>
+								`
+								)
+								.join('')
+						: '<div class="aspms-empty">Bạn chưa được giao công việc nào.</div>'
+				}
+			</div>
+		`;
+	}
+
+	function bindMyTasksEvents() {
+		root.querySelectorAll('.aspms-my-status').forEach((sel) => {
+			sel.addEventListener('change', async () => {
+				await api(`/tasks/${sel.dataset.taskId}`, {
+					method: 'PUT',
+					body: { status: sel.value },
+				});
+				toast(`Đã cập nhật trạng thái: ${LABELS.status[sel.value]}`);
+				await refreshAll();
+			});
+		});
+		root.querySelectorAll('[data-open-my-task]').forEach((el) => {
+			el.addEventListener('click', () => {
+				const task = state.myTasks.find((t) => Number(t.id) === Number(el.dataset.openMyTask));
+				if (task) openTaskModal(task);
+			});
+		});
+	}
+
+	// --- 6. ROADMAP / TIMELINE ---
+	function renderRoadmapTab() {
+		const datedSprints = state.sprints.filter((s) => s.start_date && s.end_date);
+		const epics = state.tasks.filter((t) => t.type === 'epic');
+
+		let minTs = Infinity;
+		let maxTs = -Infinity;
+		datedSprints.forEach((s) => {
+			minTs = Math.min(minTs, new Date(s.start_date).getTime());
+			maxTs = Math.max(maxTs, new Date(s.end_date).getTime());
+		});
+		const span = Math.max(1, maxTs - minTs);
+
+		return `
+			<div class="aspms-toolbar">
+				<div>
+					<strong style="font-size:15px">Roadmap & Timeline Sprint</strong>
+					<div style="font-size:12.5px;color:var(--aspms-muted)">Lộ trình các Sprint và Epic theo dòng thời gian của dự án.</div>
+				</div>
+			</div>
+			<div class="aspms-roadmap">
+				${
+					datedSprints.length
+						? datedSprints
+								.map((sp) => {
+									const sTs = new Date(sp.start_date).getTime();
+									const eTs = new Date(sp.end_date).getTime();
+									const left = Math.round(((sTs - minTs) / span) * 100);
+									const width = Math.max(12, Math.round(((eTs - sTs) / span) * 100));
+									const pts = Number(sp.total_points || 0);
+									const donePts = Number(sp.done_points || 0);
+									const pct = pts ? Math.round((donePts / pts) * 100) : 0;
+									return `
+										<div class="aspms-roadmap-row">
+											<div style="display:flex;justify-content:space-between;align-items:center">
+												<div>
+													<strong>${esc(sp.name)}</strong>
+													<span class="aspms-badge aspms-status-${esc(sp.status)}" style="margin-left:6px">${esc(LABELS.sprintStatus[sp.status] || sp.status)}</span>
+												</div>
+												<span style="font-size:12px;color:var(--aspms-muted)">${esc(sp.start_date)} → ${esc(sp.end_date)} • ${donePts}/${pts} pts (${pct}%)</span>
+											</div>
+											<div class="aspms-roadmap-bar-track">
+												<div class="aspms-roadmap-bar ${esc(sp.status)}" style="left:${Math.min(88, left)}%;width:${Math.min(100 - Math.min(88, left), width)}%">
+													${pct}% hoàn thành
+												</div>
+											</div>
+										</div>
+									`;
+								})
+								.join('')
+						: '<div class="aspms-card aspms-empty">Chưa có Sprint nào có ngày bắt đầu và kết thúc.</div>'
+				}
+			</div>
+			${
+				epics.length
+					? `<div class="aspms-card" style="margin-top:16px">
+						<div class="aspms-card-title">Danh sách Epics (${epics.length})</div>
+						${epics.map((e) => `<div class="aspms-row"><div class="aspms-row-main"><span class="aspms-badge aspms-type-epic">Epic</span><span class="aspms-task-code">${esc(e.task_code)}</span><strong>${esc(e.title)}</strong></div><span class="aspms-points">${e.story_points} pt</span></div>`).join('')}
+					</div>`
+					: ''
+			}
+		`;
+	}
+
+	// --- 7. PROJECTS MANAGEMENT ---
 	function renderProjectsTab() {
 		return `
 			<div class="aspms-toolbar">
 				<strong style="font-size:15px">Danh sách Dự án</strong>
-				<button class="aspms-btn aspms-btn-primary" id="aspms-proj-create">+ Tạo dự án mới</button>
+				${canManage() ? '<button class="aspms-btn aspms-btn-primary" id="aspms-proj-create">+ Tạo dự án mới</button>' : ''}
 			</div>
 			<div class="aspms-grid-2">
 				${
@@ -808,8 +1028,7 @@
 											</div>
 											<div style="display:flex;gap:8px;justify-content:flex-end">
 												<button class="aspms-btn aspms-btn-sm aspms-btn-primary" data-open-project="${p.id}">Mở bảng Scrum</button>
-												<button class="aspms-btn aspms-btn-sm" data-edit-project="${p.id}">Sửa</button>
-												<button class="aspms-btn aspms-btn-sm aspms-btn-danger" data-del-project="${p.id}">Xóa</button>
+												${canManage() ? `<button class="aspms-btn aspms-btn-sm" data-edit-project="${p.id}">Sửa</button><button class="aspms-btn aspms-btn-sm aspms-btn-danger" data-del-project="${p.id}">Xóa</button>` : ''}
 											</div>
 										</div>
 									`;
@@ -822,7 +1041,8 @@
 	}
 
 	function bindProjectsEvents() {
-		document.getElementById('aspms-proj-create').addEventListener('click', () => openProjectModal());
+		const createBtn = document.getElementById('aspms-proj-create');
+		if (createBtn) createBtn.addEventListener('click', () => openProjectModal());
 		root.querySelectorAll('[data-open-project]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				state.selectedProjectId = Number(btn.dataset.openProject);
@@ -842,12 +1062,90 @@
 				if (!confirm('Xóa dự án này sẽ xóa toàn bộ Sprint và Task liên quan. Tiếp tục?')) return;
 				const id = Number(btn.dataset.delProject);
 				await api(`/projects/${id}`, { method: 'DELETE' });
-				if (Number(state.selectedProjectId) === id) {
-					state.selectedProjectId = null;
-				}
+				if (Number(state.selectedProjectId) === id) state.selectedProjectId = null;
 				toast('Đã xóa dự án!');
 				await loadInitial();
 			});
+		});
+	}
+
+	// --- 8. SETTINGS & SCRUM ROLES ---
+	function renderSettingsTab() {
+		return `
+			<div class="aspms-grid-2">
+				<div class="aspms-card">
+					<div class="aspms-card-title">Phân quyền vai trò Scrum (Scrum Roles)</div>
+					<p style="font-size:12.5px;color:var(--aspms-muted);margin-top:0">Product Owner & Scrum Master có quyền quản lý Dự án, Sprint và Cài đặt. Developer cập nhật Task, Kanban, Bình luận & Tệp đính kèm.</p>
+					<div class="aspms-list">
+						${state.users
+							.map(
+								(u) => `
+								<div class="aspms-row">
+									<div class="aspms-row-main">
+										<img class="aspms-avatar" src="${esc(u.avatar)}" alt=""/>
+										<div>
+											<div style="font-weight:600;font-size:13px">${esc(u.name)}</div>
+											<div style="font-size:11.5px;color:var(--aspms-muted)">${esc(u.email)}</div>
+										</div>
+									</div>
+									<select class="aspms-select aspms-user-role-sel" data-user-id="${u.id}">
+										${Object.entries(LABELS.scrumRole).map(([k, v]) => `<option value="${k}" ${u.scrum_role === k ? 'selected' : ''}>${v}</option>`).join('')}
+									</select>
+								</div>
+							`
+							)
+							.join('')}
+					</div>
+				</div>
+				<div class="aspms-card">
+					<div class="aspms-card-title">Thông báo Email & Webhook (Slack / Discord)</div>
+					<div class="aspms-form-group">
+						<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer">
+							<input type="checkbox" id="aspms-set-email" ${state.settings.email_enabled ? 'checked' : ''}/>
+							Gửi Email qua WordPress khi giao việc hoặc đổi trạng thái
+						</label>
+					</div>
+					<div class="aspms-form-group">
+						<label class="aspms-form-label">Webhook URL (Slack / Discord)</label>
+						<input class="aspms-input" style="width:100%" id="aspms-set-webhook" value="${esc(state.settings.webhook_url || '')}" placeholder="https://hooks.slack.com/services/... hoặc https://discord.com/api/webhooks/..."/>
+					</div>
+					<div style="display:flex;gap:8px">
+						<button class="aspms-btn aspms-btn-primary" id="aspms-set-save">Lưu cài đặt</button>
+						<button class="aspms-btn" id="aspms-set-test">Gửi thử Webhook</button>
+					</div>
+				</div>
+			</div>
+		`;
+	}
+
+	function bindSettingsEvents() {
+		root.querySelectorAll('.aspms-user-role-sel').forEach((sel) => {
+			sel.addEventListener('change', async () => {
+				await api(`/users/${sel.dataset.userId}/role`, {
+					method: 'POST',
+					body: { role: sel.value },
+				});
+				const u = getUser(sel.dataset.userId);
+				if (u) u.scrum_role = sel.value;
+				toast('Đã cập nhật vai trò Scrum!');
+			});
+		});
+
+		document.getElementById('aspms-set-save').addEventListener('click', async () => {
+			const email_enabled = document.getElementById('aspms-set-email').checked;
+			const webhook_url = document.getElementById('aspms-set-webhook').value.trim();
+			state.settings = await api('/settings', { method: 'POST', body: { email_enabled, webhook_url } });
+			toast('Đã lưu cài đặt thông báo!');
+		});
+
+		document.getElementById('aspms-set-test').addEventListener('click', async () => {
+			const webhook_url = document.getElementById('aspms-set-webhook').value.trim();
+			try {
+				await api('/settings/test-webhook', { method: 'POST', body: { webhook_url } });
+				toast('Đã gửi thông báo thử nghiệm tới Webhook!');
+			} catch (err) {
+				alert(err.message);
+			}
 		});
 	}
 
@@ -1030,6 +1328,34 @@
 					</select>
 				</div>
 			</div>
+			<div class="aspms-form-group">
+				<label class="aspms-form-label">Hạn hoàn thành (Due Date)</label>
+				<input type="date" class="aspms-input" id="m-t-due" value="${esc(task?.due_date || '')}"/>
+			</div>
+
+			${
+				isEdit
+					? `
+				<div class="aspms-modal-section">
+					<div class="aspms-modal-section-title">Tệp đính kèm (Attachments)</div>
+					<div id="m-t-attachments-list" style="margin-bottom:8px;font-size:12.5px;color:var(--aspms-muted)">Đang tải...</div>
+					<div style="display:flex;gap:8px;align-items:center">
+						<input type="file" id="m-t-file-input" class="aspms-input" style="padding:4px"/>
+						<button class="aspms-btn aspms-btn-sm" id="m-t-upload-btn">Tải lên</button>
+					</div>
+				</div>
+				<div class="aspms-modal-section">
+					<div class="aspms-modal-section-title">Bình luận (Comments)</div>
+					<div id="m-t-comments-list" style="margin-bottom:10px;font-size:12.5px;color:var(--aspms-muted)">Đang tải...</div>
+					<div style="display:flex;gap:8px">
+						<input class="aspms-input" id="m-t-comment-input" placeholder="Nhập bình luận trao đổi..." style="flex:1"/>
+						<button class="aspms-btn aspms-btn-sm aspms-btn-primary" id="m-t-comment-send">Gửi</button>
+					</div>
+				</div>
+				`
+					: ''
+			}
+
 			<div class="aspms-modal-footer" style="justify-content:space-between">
 				<div>
 					${isEdit ? '<button class="aspms-btn aspms-btn-danger" id="m-t-delete">Xóa Task</button>' : ''}
@@ -1043,7 +1369,7 @@
 			(modal, close) => {
 				modal.querySelector('#m-t-save').addEventListener('click', async () => {
 					const payload = {
-						project_id: state.selectedProjectId,
+						project_id: task ? Number(task.project_id) : state.selectedProjectId,
 						title: modal.querySelector('#m-t-title').value.trim(),
 						description: modal.querySelector('#m-t-desc').value.trim(),
 						type: modal.querySelector('#m-t-type').value,
@@ -1052,6 +1378,7 @@
 						story_points: Number(modal.querySelector('#m-t-points').value),
 						sprint_id: modal.querySelector('#m-t-sprint').value ? Number(modal.querySelector('#m-t-sprint').value) : null,
 						status: modal.querySelector('#m-t-status').value,
+						due_date: modal.querySelector('#m-t-due').value || null,
 					};
 					try {
 						if (isEdit) {
@@ -1068,9 +1395,86 @@
 					}
 				});
 
-				const delBtn = modal.querySelector('#m-t-delete');
-				if (delBtn) {
-					delBtn.addEventListener('click', async () => {
+				if (isEdit) {
+					const loadAttachments = async () => {
+						const listEl = modal.querySelector('#m-t-attachments-list');
+						const items = await api(`/tasks/${task.id}/attachments`);
+						if (!items.length) {
+							listEl.innerHTML = 'Chưa có tệp đính kèm.';
+							return;
+						}
+						listEl.innerHTML = items
+							.map(
+								(a) => `<div class="aspms-attachment-item">
+									<a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esc(a.file_name)}</a>
+									<button class="aspms-btn aspms-btn-sm aspms-btn-danger" data-del-att="${a.id}">Xóa</button>
+								</div>`
+							)
+							.join('');
+						listEl.querySelectorAll('[data-del-att]').forEach((b) => {
+							b.addEventListener('click', async () => {
+								await api(`/attachments/${b.dataset.delAtt}`, { method: 'DELETE' });
+								loadAttachments();
+							});
+						});
+					};
+
+					const loadComments = async () => {
+						const listEl = modal.querySelector('#m-t-comments-list');
+						const items = await api(`/tasks/${task.id}/comments`);
+						if (!items.length) {
+							listEl.innerHTML = 'Chưa có bình luận nào.';
+							return;
+						}
+						listEl.innerHTML = items
+							.map(
+								(c) => `<div class="aspms-comment-item">
+									<img class="aspms-avatar" src="${esc(c.avatar)}" alt=""/>
+									<div style="flex:1">
+										<div style="display:flex;justify-content:space-between;font-size:12px">
+											<strong>${esc(c.user_name)}</strong>
+											<span style="color:var(--aspms-muted)">${esc(c.created_at)}</span>
+										</div>
+										<div style="font-size:13px;margin-top:3px">${esc(c.content)}</div>
+									</div>
+								</div>`
+							)
+							.join('');
+					};
+
+					loadAttachments();
+					loadComments();
+
+					modal.querySelector('#m-t-upload-btn').addEventListener('click', async () => {
+						const fileInput = modal.querySelector('#m-t-file-input');
+						if (!fileInput.files.length) return alert('Vui lòng chọn tệp cần tải lên.');
+						const fd = new FormData();
+						fd.append('file', fileInput.files[0]);
+						try {
+							await api(`/tasks/${task.id}/attachments`, { method: 'POST', body: fd });
+							fileInput.value = '';
+							toast('Đã tải lên tệp đính kèm!');
+							loadAttachments();
+						} catch (err) {
+							alert(err.message);
+						}
+					});
+
+					modal.querySelector('#m-t-comment-send').addEventListener('click', async () => {
+						const input = modal.querySelector('#m-t-comment-input');
+						const content = input.value.trim();
+						if (!content) return;
+						try {
+							await api(`/tasks/${task.id}/comments`, { method: 'POST', body: { content } });
+							input.value = '';
+							toast('Đã gửi bình luận!');
+							loadComments();
+						} catch (err) {
+							alert(err.message);
+						}
+					});
+
+					modal.querySelector('#m-t-delete').addEventListener('click', async () => {
 						if (!confirm('Xóa công việc này?')) return;
 						await api(`/tasks/${task.id}`, { method: 'DELETE' });
 						close();

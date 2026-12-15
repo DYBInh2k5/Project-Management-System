@@ -26,6 +26,13 @@ class ASPMS_REST {
 	}
 
 	/**
+	 * Permission callback for PO / Scrum Master / Admin actions.
+	 */
+	public static function can_manage_scrum() {
+		return is_user_logged_in() && ASPMS_Roles::can_manage_scrum();
+	}
+
+	/**
 	 * Register all routes.
 	 */
 	public static function register_routes() {
@@ -42,7 +49,7 @@ class ASPMS_REST {
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( __CLASS__, 'create_project' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 			)
 		);
@@ -54,12 +61,12 @@ class ASPMS_REST {
 				array(
 					'methods'             => WP_REST_Server::EDITABLE,
 					'callback'            => array( __CLASS__, 'update_project' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
 					'callback'            => array( __CLASS__, 'delete_project' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 			)
 		);
@@ -87,7 +94,7 @@ class ASPMS_REST {
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( __CLASS__, 'create_sprint' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 			)
 		);
@@ -99,12 +106,12 @@ class ASPMS_REST {
 				array(
 					'methods'             => WP_REST_Server::EDITABLE,
 					'callback'            => array( __CLASS__, 'update_sprint' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
 					'callback'            => array( __CLASS__, 'delete_sprint' ),
-					'permission_callback' => array( __CLASS__, 'can_access' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 				),
 			)
 		);
@@ -115,7 +122,7 @@ class ASPMS_REST {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'start_sprint' ),
-				'permission_callback' => array( __CLASS__, 'can_access' ),
+				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 			)
 		);
 
@@ -125,7 +132,7 @@ class ASPMS_REST {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'complete_sprint' ),
-				'permission_callback' => array( __CLASS__, 'can_access' ),
+				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 			)
 		);
 
@@ -182,6 +189,111 @@ class ASPMS_REST {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( __CLASS__, 'get_users' ),
 				'permission_callback' => array( __CLASS__, 'can_access' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/users/(?P<id>\d+)/role',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'update_user_role' ),
+				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
+			)
+		);
+
+		// My Tasks across all projects.
+		register_rest_route(
+			self::NAMESPACE,
+			'/my-tasks',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_my_tasks' ),
+				'permission_callback' => array( __CLASS__, 'can_access' ),
+			)
+		);
+
+		// Task Comments.
+		register_rest_route(
+			self::NAMESPACE,
+			'/tasks/(?P<id>\d+)/comments',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( __CLASS__, 'get_comments' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( __CLASS__, 'create_comment' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/comments/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => array( __CLASS__, 'delete_comment' ),
+				'permission_callback' => array( __CLASS__, 'can_access' ),
+			)
+		);
+
+		// Task Attachments.
+		register_rest_route(
+			self::NAMESPACE,
+			'/tasks/(?P<id>\d+)/attachments',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( __CLASS__, 'get_attachments' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( __CLASS__, 'create_attachment' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/attachments/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => array( __CLASS__, 'delete_attachment' ),
+				'permission_callback' => array( __CLASS__, 'can_access' ),
+			)
+		);
+
+		// Notification Settings.
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( __CLASS__, 'get_settings' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( __CLASS__, 'save_settings' ),
+					'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings/test-webhook',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'test_webhook' ),
+				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 			)
 		);
 	}
@@ -578,13 +690,21 @@ class ASPMS_REST {
 
 		$wpdb->update( $t_table, $data, array( 'id' => $id ) );
 
+		$updated = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $id ), ARRAY_A );
+
 		if ( isset( $data['status'] ) && $data['status'] !== $old['status'] ) {
 			ASPMS_DB::log_activity( $old['project_id'], $id, 'status_changed', "[{$old['task_code']}] chuyển trạng thái: {$old['status']} → {$data['status']}." );
+			if ( in_array( $data['status'], array( 'in_review', 'done' ), true ) ) {
+				ASPMS_Notifications::notify( $updated, "Chuyển trạng thái sang {$data['status']}", (int) $updated['reporter_id'] );
+			}
 		} elseif ( array_key_exists( 'assignee_id', $data ) && (int) $data['assignee_id'] !== (int) $old['assignee_id'] ) {
 			ASPMS_DB::log_activity( $old['project_id'], $id, 'task_assigned', "[{$old['task_code']}] được phân công lại." );
+			if ( ! empty( $data['assignee_id'] ) ) {
+				ASPMS_Notifications::notify( $updated, 'Bạn vừa được giao công việc mới', (int) $data['assignee_id'] );
+			}
 		}
 
-		return rest_ensure_response( $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $id ), ARRAY_A ) );
+		return rest_ensure_response( $updated );
 	}
 
 	/**
@@ -772,13 +892,245 @@ class ASPMS_REST {
 		$result = array();
 		foreach ( $users as $u ) {
 			$result[] = array(
-				'id'     => (int) $u->ID,
-				'name'   => $u->display_name ?: $u->user_login,
-				'email'  => $u->user_email,
-				'avatar' => get_avatar_url( $u->ID, array( 'size' => 64 ) ),
+				'id'         => (int) $u->ID,
+				'name'       => $u->display_name ?: $u->user_login,
+				'email'      => $u->user_email,
+				'avatar'     => get_avatar_url( $u->ID, array( 'size' => 64 ) ),
+				'scrum_role' => ASPMS_Roles::get_user_role( $u->ID ),
 			);
 		}
 
 		return rest_ensure_response( $result );
+	}
+
+	/**
+	 * Update a user's Scrum role.
+	 */
+	public static function update_user_role( WP_REST_Request $request ) {
+		$user_id = (int) $request['id'];
+		$params  = $request->get_json_params();
+		$role    = sanitize_text_field( $params['role'] ?? '' );
+
+		if ( ! ASPMS_Roles::set_user_role( $user_id, $role ) ) {
+			return new WP_Error( 'invalid_role', 'Vai trò Scrum không hợp lệ.', array( 'status' => 400 ) );
+		}
+
+		return rest_ensure_response( array( 'user_id' => $user_id, 'scrum_role' => $role ) );
+	}
+
+	/**
+	 * Get all tasks assigned to current user across all projects.
+	 */
+	public static function get_my_tasks() {
+		global $wpdb;
+		$uid     = get_current_user_id();
+		$t_table = ASPMS_DB::table( 'tasks' );
+		$p_table = ASPMS_DB::table( 'projects' );
+		$s_table = ASPMS_DB::table( 'sprints' );
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT t.*, p.name AS project_name, p.project_key, s.name AS sprint_name
+				FROM $t_table t
+				LEFT JOIN $p_table p ON p.id = t.project_id
+				LEFT JOIN $s_table s ON s.id = t.sprint_id
+				WHERE t.assignee_id = %d
+				ORDER BY FIELD(t.status, 'in_progress', 'in_review', 'todo', 'backlog', 'done'), t.due_date ASC, t.id DESC",
+				$uid
+			),
+			ARRAY_A
+		);
+
+		return rest_ensure_response( $rows );
+	}
+
+	/**
+	 * List comments for a task.
+	 */
+	public static function get_comments( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$c_table = ASPMS_DB::table( 'comments' );
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( "SELECT * FROM $c_table WHERE task_id = %d ORDER BY id ASC", $task_id ),
+			ARRAY_A
+		);
+
+		foreach ( $rows as &$r ) {
+			$u             = get_user_by( 'id', (int) $r['user_id'] );
+			$r['user_name'] = $u ? ( $u->display_name ?: $u->user_login ) : 'Thành viên';
+			$r['avatar']    = get_avatar_url( (int) $r['user_id'], array( 'size' => 48 ) );
+		}
+
+		return rest_ensure_response( $rows );
+	}
+
+	/**
+	 * Add a comment to a task.
+	 */
+	public static function create_comment( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$params  = $request->get_json_params();
+		$content = sanitize_textarea_field( $params['content'] ?? '' );
+
+		if ( empty( $content ) ) {
+			return new WP_Error( 'empty_comment', 'Nội dung bình luận không được để trống.', array( 'status' => 400 ) );
+		}
+
+		$t_table = ASPMS_DB::table( 'tasks' );
+		$task    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $task_id ), ARRAY_A );
+		if ( ! $task ) {
+			return new WP_Error( 'not_found', 'Không tìm thấy công việc.', array( 'status' => 404 ) );
+		}
+
+		$c_table = ASPMS_DB::table( 'comments' );
+		$uid     = get_current_user_id();
+		$wpdb->insert(
+			$c_table,
+			array(
+				'task_id'    => $task_id,
+				'user_id'    => $uid,
+				'content'    => $content,
+				'created_at' => current_time( 'mysql' ),
+			)
+		);
+
+		$id = (int) $wpdb->insert_id;
+		ASPMS_DB::log_activity( $task['project_id'], $task_id, 'comment_added', "[{$task['task_code']}] có bình luận mới." );
+		if ( ! empty( $task['assignee_id'] ) && (int) $task['assignee_id'] !== $uid ) {
+			ASPMS_Notifications::notify( $task, 'Có bình luận mới: ' . wp_trim_words( $content, 12 ), (int) $task['assignee_id'] );
+		}
+
+		$row              = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $c_table WHERE id = %d", $id ), ARRAY_A );
+		$u                = get_user_by( 'id', $uid );
+		$row['user_name'] = $u ? ( $u->display_name ?: $u->user_login ) : 'Thành viên';
+		$row['avatar']    = get_avatar_url( $uid, array( 'size' => 48 ) );
+
+		return rest_ensure_response( $row );
+	}
+
+	/**
+	 * Delete a comment.
+	 */
+	public static function delete_comment( WP_REST_Request $request ) {
+		global $wpdb;
+		$id = (int) $request['id'];
+		$wpdb->delete( ASPMS_DB::table( 'comments' ), array( 'id' => $id ) );
+		return rest_ensure_response( array( 'deleted' => true, 'id' => $id ) );
+	}
+
+	/**
+	 * List attachments for a task.
+	 */
+	public static function get_attachments( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$a_table = ASPMS_DB::table( 'attachments' );
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( "SELECT * FROM $a_table WHERE task_id = %d ORDER BY id DESC", $task_id ),
+			ARRAY_A
+		);
+
+		return rest_ensure_response( $rows );
+	}
+
+	/**
+	 * Upload or attach a file to a task.
+	 */
+	public static function create_attachment( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$t_table = ASPMS_DB::table( 'tasks' );
+		$task    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $task_id ), ARRAY_A );
+		if ( ! $task ) {
+			return new WP_Error( 'not_found', 'Không tìm thấy công việc.', array( 'status' => 404 ) );
+		}
+
+		$files     = $request->get_file_params();
+		$file_name = '';
+		$file_url  = '';
+		$file_type = '';
+
+		if ( ! empty( $files['file'] ) && ! empty( $files['file']['name'] ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			$upload = wp_handle_upload( $files['file'], array( 'test_form' => false ) );
+			if ( isset( $upload['error'] ) ) {
+				return new WP_Error( 'upload_error', $upload['error'], array( 'status' => 400 ) );
+			}
+			$file_name = sanitize_file_name( $files['file']['name'] );
+			$file_url  = esc_url_raw( $upload['url'] );
+			$file_type = sanitize_text_field( $upload['type'] ?? '' );
+		} else {
+			$params    = $request->get_json_params();
+			$file_name = sanitize_text_field( $params['file_name'] ?? '' );
+			$file_url  = esc_url_raw( $params['file_url'] ?? '' );
+			$file_type = sanitize_text_field( $params['file_type'] ?? 'link' );
+		}
+
+		if ( empty( $file_url ) ) {
+			return new WP_Error( 'invalid_file', 'Vui lòng chọn tệp tải lên hoặc nhập URL hợp lệ.', array( 'status' => 400 ) );
+		}
+
+		$a_table = ASPMS_DB::table( 'attachments' );
+		$wpdb->insert(
+			$a_table,
+			array(
+				'task_id'    => $task_id,
+				'user_id'    => get_current_user_id(),
+				'file_name'  => $file_name ?: basename( $file_url ),
+				'file_url'   => $file_url,
+				'file_type'  => $file_type,
+				'created_at' => current_time( 'mysql' ),
+			)
+		);
+
+		$id = (int) $wpdb->insert_id;
+		ASPMS_DB::log_activity( $task['project_id'], $task_id, 'attachment_added', "[{$task['task_code']}] đính kèm tệp {$file_name}." );
+
+		return rest_ensure_response( $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $a_table WHERE id = %d", $id ), ARRAY_A ) );
+	}
+
+	/**
+	 * Delete an attachment.
+	 */
+	public static function delete_attachment( WP_REST_Request $request ) {
+		global $wpdb;
+		$id = (int) $request['id'];
+		$wpdb->delete( ASPMS_DB::table( 'attachments' ), array( 'id' => $id ) );
+		return rest_ensure_response( array( 'deleted' => true, 'id' => $id ) );
+	}
+
+	/**
+	 * Get notification settings.
+	 */
+	public static function get_settings() {
+		return rest_ensure_response( ASPMS_Notifications::get_settings() );
+	}
+
+	/**
+	 * Save notification settings.
+	 */
+	public static function save_settings( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		return rest_ensure_response( ASPMS_Notifications::save_settings( is_array( $params ) ? $params : array() ) );
+	}
+
+	/**
+	 * Send a test webhook notification.
+	 */
+	public static function test_webhook( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		$url    = esc_url_raw( $params['webhook_url'] ?? ASPMS_Notifications::get_settings()['webhook_url'] );
+		if ( empty( $url ) ) {
+			return new WP_Error( 'missing_url', 'Chưa cấu hình Webhook URL.', array( 'status' => 400 ) );
+		}
+		$res = ASPMS_Notifications::send_webhook( $url, '[Agile Scrum PMS] Kiểm tra kết nối Webhook thành công!', true );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'webhook_failed', $res->get_error_message(), array( 'status' => 500 ) );
+		}
+		return rest_ensure_response( array( 'sent' => true, 'code' => wp_remote_retrieve_response_code( $res ) ) );
 	}
 }

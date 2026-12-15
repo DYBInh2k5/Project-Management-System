@@ -30,10 +30,12 @@ class ASPMS_DB {
 
 		$charset_collate = $wpdb->get_charset_collate();
 
-		$projects_table = self::table( 'projects' );
-		$sprints_table  = self::table( 'sprints' );
-		$tasks_table    = self::table( 'tasks' );
-		$logs_table     = self::table( 'activity_logs' );
+		$projects_table    = self::table( 'projects' );
+		$sprints_table     = self::table( 'sprints' );
+		$tasks_table       = self::table( 'tasks' );
+		$logs_table        = self::table( 'activity_logs' );
+		$comments_table    = self::table( 'comments' );
+		$attachments_table = self::table( 'attachments' );
 
 		$sql_projects = "CREATE TABLE $projects_table (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -99,10 +101,34 @@ class ASPMS_DB {
 			KEY task_id (task_id)
 		) $charset_collate;";
 
+		$sql_comments = "CREATE TABLE $comments_table (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			task_id bigint(20) unsigned NOT NULL,
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			content text NOT NULL,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY task_id (task_id)
+		) $charset_collate;";
+
+		$sql_attachments = "CREATE TABLE $attachments_table (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			task_id bigint(20) unsigned NOT NULL,
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			file_name varchar(255) NOT NULL,
+			file_url text NOT NULL,
+			file_type varchar(100) NOT NULL DEFAULT '',
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY task_id (task_id)
+		) $charset_collate;";
+
 		dbDelta( $sql_projects );
 		dbDelta( $sql_sprints );
 		dbDelta( $sql_tasks );
 		dbDelta( $sql_logs );
+		dbDelta( $sql_comments );
+		dbDelta( $sql_attachments );
 
 		update_option( 'aspms_db_version', ASPMS_VERSION );
 	}

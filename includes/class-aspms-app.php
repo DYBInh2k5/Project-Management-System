@@ -103,10 +103,13 @@ class ASPMS_App {
 				'isLoggedIn'  => is_user_logged_in(),
 				'loginUrl'    => esc_url_raw( wp_login_url( get_permalink() ?: admin_url( 'admin.php?page=agile-scrum-pms' ) ) ),
 				'currentUser' => is_user_logged_in() ? array(
-					'id'     => (int) $user->ID,
-					'name'   => $user->display_name ?: $user->user_login,
-					'avatar' => get_avatar_url( $user->ID, array( 'size' => 64 ) ),
+					'id'         => (int) $user->ID,
+					'name'       => $user->display_name ?: $user->user_login,
+					'avatar'     => get_avatar_url( $user->ID, array( 'size' => 64 ) ),
+					'scrum_role' => ASPMS_Roles::get_user_role( $user->ID ),
+					'can_manage' => ASPMS_Roles::can_manage_scrum( $user->ID ),
 				) : null,
+				'scrumRoles'  => ASPMS_Roles::ROLES,
 			)
 		);
 	}
