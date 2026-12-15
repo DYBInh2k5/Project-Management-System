@@ -40,6 +40,7 @@ register_activation_hook( __FILE__, 'aspms_activate' );
  * Initialize plugin components.
  */
 function aspms_init() {
+	ASPMS_Integrations::init();
 	ASPMS_REST::init();
 	ASPMS_App::init();
 }

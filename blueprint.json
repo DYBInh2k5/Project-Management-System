@@ -4,6 +4,30 @@
   "login": true,
   "steps": [
     {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "members"
+      },
+      "options": { "activate": true }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "wp-mail-smtp"
+      },
+      "options": { "activate": true }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "betterdocs"
+      },
+      "options": { "activate": true }
+    },
+    {
       "step": "activatePlugin",
       "pluginPath": "/wordpress/wp-content/plugins/Project-Management-System"
     }

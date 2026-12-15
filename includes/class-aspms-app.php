@@ -128,12 +128,14 @@ class ASPMS_App {
 	 */
 	public static function render_shortcode() {
 		if ( ! is_user_logged_in() ) {
-			$login_url = esc_url( wp_login_url( get_permalink() ) );
+			$login_url    = esc_url( wp_login_url( get_permalink() ) );
+			$social_login = shortcode_exists( 'nextend_social_login' ) ? '<div style="margin-top:12px">' . do_shortcode( '[nextend_social_login]' ) . '</div>' : '';
 			return '<div class="aspms-login-gate">
 				<div class="aspms-login-card">
 					<h2>Agile Scrum Project Management</h2>
 					<p>Vui lòng đăng nhập tài khoản WordPress để truy cập không gian làm việc Agile/Scrum.</p>
 					<a class="aspms-btn aspms-btn-primary" href="' . $login_url . '">Đăng nhập ngay</a>
+					' . $social_login . '
 				</div>
 			</div>';
 		}

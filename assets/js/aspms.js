@@ -211,6 +211,7 @@
 					<select id="aspms-project-select" class="aspms-select" title="Chọn dự án">
 						${state.projects.map((p) => `<option value="${p.id}" ${Number(p.id) === Number(state.selectedProjectId) ? 'selected' : ''}>[${esc(p.project_key)}] ${esc(p.name)}</option>`).join('')}
 					</select>
+					${project && project.wiki_url ? `<a class="aspms-btn" href="${esc(project.wiki_url)}" target="_blank" rel="noopener">Tài liệu / Wiki</a>` : ''}
 					${canManage() ? '<button class="aspms-btn" id="aspms-btn-new-project">+ Dự án</button>' : ''}
 					${project ? '<button class="aspms-btn aspms-btn-primary" id="aspms-btn-new-task">+ Tạo Task / Story</button>' : ''}
 					<button class="aspms-btn" id="aspms-btn-dark" title="Đổi giao diện Sáng / Tối">${state.darkMode ? ICONS.sun : ICONS.moon}</button>
@@ -1106,6 +1107,7 @@
 												<div class="aspms-progress-fill success" style="width:${pct}%"></div>
 											</div>
 											<div style="display:flex;gap:8px;justify-content:flex-end">
+												${p.wiki_url ? `<a class="aspms-btn aspms-btn-sm" href="${esc(p.wiki_url)}" target="_blank" rel="noopener">Wiki</a>` : ''}
 												<button class="aspms-btn aspms-btn-sm aspms-btn-primary" data-open-project="${p.id}">Mở bảng Scrum</button>
 												${canManage() ? `<button class="aspms-btn aspms-btn-sm" data-edit-project="${p.id}">Sửa</button><button class="aspms-btn aspms-btn-sm aspms-btn-danger" data-del-project="${p.id}">Xóa</button>` : ''}
 											</div>
@@ -1325,6 +1327,10 @@
 				<label class="aspms-form-label">Mô tả</label>
 				<textarea class="aspms-textarea" id="m-proj-desc" rows="3">${esc(project?.description || '')}</textarea>
 			</div>
+			<div class="aspms-form-group">
+				<label class="aspms-form-label">Link Tài liệu / Wiki (BetterDocs, Notion, Google Docs)</label>
+				<input class="aspms-input" id="m-proj-wiki" value="${esc(project?.wiki_url || '')}" placeholder="https://..."/>
+			</div>
 			<div class="aspms-modal-footer">
 				<button class="aspms-btn" data-close-modal>Hủy</button>
 				<button class="aspms-btn aspms-btn-primary" id="m-proj-save">${isEdit ? 'Lưu thay đổi' : 'Tạo dự án'}</button>
@@ -1335,12 +1341,13 @@
 					const name = modal.querySelector('#m-proj-name').value.trim();
 					const project_key = modal.querySelector('#m-proj-key').value.trim().toUpperCase();
 					const description = modal.querySelector('#m-proj-desc').value.trim();
+					const wiki_url = modal.querySelector('#m-proj-wiki').value.trim();
 					try {
 						if (isEdit) {
-							await api(`/projects/${project.id}`, { method: 'PUT', body: { name, description } });
+							await api(`/projects/${project.id}`, { method: 'PUT', body: { name, description, wiki_url } });
 							toast('Đã cập nhật dự án!');
 						} else {
-							const created = await api('/projects', { method: 'POST', body: { name, project_key, description } });
+							const created = await api('/projects', { method: 'POST', body: { name, project_key, description, wiki_url } });
 							state.selectedProjectId = Number(created.id);
 							toast('Đã tạo dự án mới!');
 						}

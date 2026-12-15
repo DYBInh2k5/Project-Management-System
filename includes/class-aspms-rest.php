@@ -373,6 +373,10 @@ class ASPMS_REST {
 			ARRAY_A
 		);
 
+		foreach ( $projects as &$p ) {
+			$p['wiki_url'] = ASPMS_Integrations::get_project_wiki_url( $p['id'] );
+		}
+
 		return rest_ensure_response( $projects );
 	}
 
@@ -410,9 +414,13 @@ class ASPMS_REST {
 		);
 
 		$id = (int) $wpdb->insert_id;
+		if ( ! empty( $params['wiki_url'] ) ) {
+			ASPMS_Integrations::set_project_wiki_url( $id, $params['wiki_url'] );
+		}
 		ASPMS_DB::log_activity( $id, null, 'project_created', "Tạo dự án mới: $name ($key)." );
 
-		$project = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $p_table WHERE id = %d", $id ), ARRAY_A );
+		$project             = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $p_table WHERE id = %d", $id ), ARRAY_A );
+		$project['wiki_url'] = ASPMS_Integrations::get_project_wiki_url( $id );
 		return rest_ensure_response( $project );
 	}
 
@@ -437,7 +445,11 @@ class ASPMS_REST {
 		}
 
 		$wpdb->update( $table, $data, array( 'id' => $id ) );
-		$project = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d", $id ), ARRAY_A );
+		if ( array_key_exists( 'wiki_url', $params ) ) {
+			ASPMS_Integrations::set_project_wiki_url( $id, (string) $params['wiki_url'] );
+		}
+		$project             = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d", $id ), ARRAY_A );
+		$project['wiki_url'] = ASPMS_Integrations::get_project_wiki_url( $id );
 		return rest_ensure_response( $project );
 	}
 
@@ -704,7 +716,9 @@ class ASPMS_REST {
 		$id = (int) $wpdb->insert_id;
 		ASPMS_DB::log_activity( $project_id, $id, 'task_created', "Tạo [$task_code] $title." );
 
-		return rest_ensure_response( $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $id ), ARRAY_A ) );
+		$created = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE id = %d", $id ), ARRAY_A );
+		do_action( 'aspms_task_created', $created );
+		return rest_ensure_response( $created );
 	}
 
 	/**
