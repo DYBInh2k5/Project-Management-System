@@ -36,6 +36,7 @@ class ASPMS_DB {
 		$logs_table        = self::table( 'activity_logs' );
 		$comments_table    = self::table( 'comments' );
 		$attachments_table = self::table( 'attachments' );
+		$subtasks_table    = self::table( 'subtasks' );
 
 		$sql_projects = "CREATE TABLE $projects_table (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -123,12 +124,23 @@ class ASPMS_DB {
 			KEY task_id (task_id)
 		) $charset_collate;";
 
+		$sql_subtasks = "CREATE TABLE $subtasks_table (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			task_id bigint(20) unsigned NOT NULL,
+			title varchar(255) NOT NULL,
+			is_done tinyint(1) NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY task_id (task_id)
+		) $charset_collate;";
+
 		dbDelta( $sql_projects );
 		dbDelta( $sql_sprints );
 		dbDelta( $sql_tasks );
 		dbDelta( $sql_logs );
 		dbDelta( $sql_comments );
 		dbDelta( $sql_attachments );
+		dbDelta( $sql_subtasks );
 
 		update_option( 'aspms_db_version', ASPMS_VERSION );
 	}

@@ -146,13 +146,14 @@
 		try {
 			const requests = [api('/projects'), api('/users'), api('/my-tasks')];
 			if (canManage()) {
-				requests.push(api('/settings'));
+				requests.push(api('/settings'), api('/integrations'));
 			}
-			const [projects, users, myTasks, settings] = await Promise.all(requests);
+			const [projects, users, myTasks, settings, integrations] = await Promise.all(requests);
 			state.projects = projects;
 			state.users = users;
 			state.myTasks = myTasks;
 			if (settings) state.settings = settings;
+			if (integrations) state.integrations = integrations;
 
 			if (!state.selectedProjectId && projects.length > 0) {
 				state.selectedProjectId = Number(projects[0].id);
@@ -1193,6 +1194,56 @@
 					</div>
 				</div>
 			</div>
+			${renderIntegrationsCard()}
+		`;
+	}
+
+	function renderIntegrationsCard() {
+		const integ = state.integrations || { plugins: [], github_webhook_url: '' };
+		const statusLabel = {
+			active: '<span class="aspms-badge aspms-status-active">Đã kích hoạt</span>',
+			installed: '<span class="aspms-badge aspms-status-planning">Đã cài (Chưa bật)</span>',
+			not_installed: '<span class="aspms-badge aspms-status-completed">Chưa cài</span>',
+		};
+		return `
+			<div class="aspms-card" style="margin-top:16px">
+				<div class="aspms-card-title">
+					<span>Kết nối Plugin WordPress & GitHub Webhook</span>
+					<span style="font-size:12px;color:var(--aspms-muted)">Mở rộng hệ sinh thái</span>
+				</div>
+				<div class="aspms-form-group">
+					<label class="aspms-form-label">GitHub Webhook URL (Tự động ghi nhận commit/PR có chứa mã Task như [ECOM-6])</label>
+					<div style="display:flex;gap:8px">
+						<input class="aspms-input" style="flex:1" id="aspms-gh-webhook" readonly value="${esc(integ.github_webhook_url || '')}"/>
+						<button class="aspms-btn" id="aspms-copy-gh">Copy URL</button>
+					</div>
+				</div>
+				<div class="aspms-list">
+					${(integ.plugins || [])
+						.map(
+							(pl) => `
+							<div class="aspms-row">
+								<div class="aspms-row-main" style="flex-direction:column;align-items:flex-start;gap:3px">
+									<div style="display:flex;align-items:center;gap:8px">
+										<strong>${esc(pl.name)}</strong>
+										<span class="aspms-badge aspms-type-task">${esc(pl.category)}</span>
+										${statusLabel[pl.status] || ''}
+									</div>
+									<div style="font-size:12px;color:var(--aspms-muted)">${esc(pl.description)}</div>
+								</div>
+								<div class="aspms-row-meta">
+									${
+										pl.status === 'not_installed'
+											? `<a class="aspms-btn aspms-btn-sm aspms-btn-primary" href="${esc(pl.install_url)}" target="_blank" rel="noopener">Cài đặt Plugin</a>`
+											: `<a class="aspms-btn aspms-btn-sm" href="${esc(pl.install_url)}" target="_blank" rel="noopener">Quản lý</a>`
+									}
+								</div>
+							</div>
+						`
+						)
+						.join('')}
+				</div>
+			</div>
 		`;
 	}
 
@@ -1225,6 +1276,16 @@
 				alert(err.message);
 			}
 		});
+
+		const copyGh = document.getElementById('aspms-copy-gh');
+		if (copyGh) {
+			copyGh.addEventListener('click', () => {
+				const inp = document.getElementById('aspms-gh-webhook');
+				inp.select();
+				navigator.clipboard?.writeText(inp.value);
+				toast('Đã copy GitHub Webhook URL!');
+			});
+		}
 	}
 
 	// --- MODALS ---
@@ -1421,6 +1482,14 @@
 				isEdit
 					? `
 				<div class="aspms-modal-section">
+					<div class="aspms-modal-section-title">Checklist / Subtasks <span id="m-t-subtasks-progress" style="font-weight:400;color:var(--aspms-muted)"></span></div>
+					<div id="m-t-subtasks-list" style="margin-bottom:8px;font-size:12.5px;color:var(--aspms-muted)">Đang tải...</div>
+					<div style="display:flex;gap:8px">
+						<input class="aspms-input" id="m-t-subtask-input" placeholder="Thêm bước công việc con..." style="flex:1"/>
+						<button class="aspms-btn aspms-btn-sm" id="m-t-subtask-add">+ Thêm</button>
+					</div>
+				</div>
+				<div class="aspms-modal-section">
 					<div class="aspms-modal-section-title">Tệp đính kèm (Attachments)</div>
 					<div id="m-t-attachments-list" style="margin-bottom:8px;font-size:12.5px;color:var(--aspms-muted)">Đang tải...</div>
 					<div style="display:flex;gap:8px;align-items:center">
@@ -1526,8 +1595,53 @@
 							.join('');
 					};
 
+					const loadSubtasks = async () => {
+						const listEl = modal.querySelector('#m-t-subtasks-list');
+						const progEl = modal.querySelector('#m-t-subtasks-progress');
+						const items = await api(`/tasks/${task.id}/subtasks`);
+						const doneCount = items.filter((s) => Number(s.is_done) === 1).length;
+						progEl.textContent = items.length ? `(${doneCount}/${items.length})` : '';
+						if (!items.length) {
+							listEl.innerHTML = 'Chưa có công việc con nào.';
+							return;
+						}
+						listEl.innerHTML = items
+							.map(
+								(s) => `<div class="aspms-attachment-item">
+									<label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;${Number(s.is_done) === 1 ? 'text-decoration:line-through;opacity:0.6' : ''}">
+										<input type="checkbox" class="m-t-sub-chk" data-sub-id="${s.id}" ${Number(s.is_done) === 1 ? 'checked' : ''}/>
+										<span>${esc(s.title)}</span>
+									</label>
+									<button class="aspms-btn aspms-btn-sm aspms-btn-danger" data-del-sub="${s.id}">✕</button>
+								</div>`
+							)
+							.join('');
+						listEl.querySelectorAll('.m-t-sub-chk').forEach((chk) => {
+							chk.addEventListener('change', async () => {
+								await api(`/subtasks/${chk.dataset.subId}`, { method: 'PUT', body: { is_done: chk.checked ? 1 : 0 } });
+								loadSubtasks();
+							});
+						});
+						listEl.querySelectorAll('[data-del-sub]').forEach((b) => {
+							b.addEventListener('click', async () => {
+								await api(`/subtasks/${b.dataset.delSub}`, { method: 'DELETE' });
+								loadSubtasks();
+							});
+						});
+					};
+
+					loadSubtasks();
 					loadAttachments();
 					loadComments();
+
+					modal.querySelector('#m-t-subtask-add').addEventListener('click', async () => {
+						const inp = modal.querySelector('#m-t-subtask-input');
+						const title = inp.value.trim();
+						if (!title) return;
+						await api(`/tasks/${task.id}/subtasks`, { method: 'POST', body: { title } });
+						inp.value = '';
+						loadSubtasks();
+					});
 
 					modal.querySelector('#m-t-upload-btn').addEventListener('click', async () => {
 						const fileInput = modal.querySelector('#m-t-file-input');

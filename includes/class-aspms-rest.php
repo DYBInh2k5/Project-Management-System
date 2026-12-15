@@ -296,6 +296,62 @@ class ASPMS_REST {
 				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
 			)
 		);
+
+		// Subtasks / Checklist.
+		register_rest_route(
+			self::NAMESPACE,
+			'/tasks/(?P<id>\d+)/subtasks',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( __CLASS__, 'get_subtasks' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( __CLASS__, 'create_subtask' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/subtasks/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( __CLASS__, 'update_subtask' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( __CLASS__, 'delete_subtask' ),
+					'permission_callback' => array( __CLASS__, 'can_access' ),
+				),
+			)
+		);
+
+		// Plugin Integrations & GitHub Webhook.
+		register_rest_route(
+			self::NAMESPACE,
+			'/integrations',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_integrations' ),
+				'permission_callback' => array( __CLASS__, 'can_manage_scrum' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/webhooks/github',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_github_webhook' ),
+				'permission_callback' => '__return_true',
+			)
+		);
 	}
 
 	/**
@@ -1139,5 +1195,124 @@ class ASPMS_REST {
 			return new WP_Error( 'webhook_failed', $res->get_error_message(), array( 'status' => 500 ) );
 		}
 		return rest_ensure_response( array( 'sent' => true, 'code' => wp_remote_retrieve_response_code( $res ) ) );
+	}
+
+	/**
+	 * List subtasks for a task.
+	 */
+	public static function get_subtasks( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$table   = ASPMS_DB::table( 'subtasks' );
+		$rows    = $wpdb->get_results(
+			$wpdb->prepare( "SELECT * FROM $table WHERE task_id = %d ORDER BY id ASC", $task_id ),
+			ARRAY_A
+		);
+		return rest_ensure_response( $rows );
+	}
+
+	/**
+	 * Create a subtask.
+	 */
+	public static function create_subtask( WP_REST_Request $request ) {
+		global $wpdb;
+		$task_id = (int) $request['id'];
+		$params  = $request->get_json_params();
+		$title   = sanitize_text_field( $params['title'] ?? '' );
+		if ( empty( $title ) ) {
+			return new WP_Error( 'empty_title', 'Tiêu đề subtask không được để trống.', array( 'status' => 400 ) );
+		}
+		$table = ASPMS_DB::table( 'subtasks' );
+		$wpdb->insert(
+			$table,
+			array(
+				'task_id'    => $task_id,
+				'title'      => $title,
+				'is_done'    => 0,
+				'created_at' => current_time( 'mysql' ),
+			)
+		);
+		$id = (int) $wpdb->insert_id;
+		return rest_ensure_response( $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d", $id ), ARRAY_A ) );
+	}
+
+	/**
+	 * Update subtask (toggle is_done or rename).
+	 */
+	public static function update_subtask( WP_REST_Request $request ) {
+		global $wpdb;
+		$id     = (int) $request['id'];
+		$params = $request->get_json_params();
+		$table  = ASPMS_DB::table( 'subtasks' );
+		$data   = array();
+		if ( array_key_exists( 'is_done', $params ) ) {
+			$data['is_done'] = ! empty( $params['is_done'] ) ? 1 : 0;
+		}
+		if ( isset( $params['title'] ) ) {
+			$data['title'] = sanitize_text_field( $params['title'] );
+		}
+		if ( ! empty( $data ) ) {
+			$wpdb->update( $table, $data, array( 'id' => $id ) );
+		}
+		return rest_ensure_response( $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d", $id ), ARRAY_A ) );
+	}
+
+	/**
+	 * Delete a subtask.
+	 */
+	public static function delete_subtask( WP_REST_Request $request ) {
+		global $wpdb;
+		$id = (int) $request['id'];
+		$wpdb->delete( ASPMS_DB::table( 'subtasks' ), array( 'id' => $id ) );
+		return rest_ensure_response( array( 'deleted' => true, 'id' => $id ) );
+	}
+
+	/**
+	 * Get WordPress plugin integration statuses and webhook URLs.
+	 */
+	public static function get_integrations() {
+		return rest_ensure_response(
+			array(
+				'plugins'            => ASPMS_Integrations::get_recommended_plugins(),
+				'github_webhook_url' => rest_url( self::NAMESPACE . '/webhooks/github' ),
+			)
+		);
+	}
+
+	/**
+	 * Receive GitHub push/PR webhook and link commits to task codes (e.g. [ECOM-6]).
+	 */
+	public static function handle_github_webhook( WP_REST_Request $request ) {
+		global $wpdb;
+		$payload = $request->get_json_params();
+		if ( empty( $payload ) || ! is_array( $payload ) ) {
+			return rest_ensure_response( array( 'processed' => 0 ) );
+		}
+
+		$messages = array();
+		if ( ! empty( $payload['commits'] ) && is_array( $payload['commits'] ) ) {
+			foreach ( $payload['commits'] as $c ) {
+				$messages[] = (string) ( $c['message'] ?? '' );
+			}
+		}
+		if ( ! empty( $payload['pull_request']['title'] ) ) {
+			$messages[] = (string) $payload['pull_request']['title'];
+		}
+
+		$t_table   = ASPMS_DB::table( 'tasks' );
+		$processed = 0;
+		foreach ( $messages as $msg ) {
+			if ( preg_match_all( '/\b([A-Z]{2,10}-\d+)\b/', $msg, $matches ) ) {
+				foreach ( array_unique( $matches[1] ) as $code ) {
+					$task = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t_table WHERE task_code = %s", $code ), ARRAY_A );
+					if ( $task ) {
+						ASPMS_DB::log_activity( $task['project_id'], $task['id'], 'github_commit', "GitHub commit/PR nhắc tới [$code]: " . wp_trim_words( $msg, 15 ) );
+						$processed++;
+					}
+				}
+			}
+		}
+
+		return rest_ensure_response( array( 'processed' => $processed ) );
 	}
 }

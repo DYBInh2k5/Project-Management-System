@@ -71,7 +71,7 @@ class ASPMS_Roles {
 		if ( ! $user_id ) {
 			return false;
 		}
-		if ( user_can( $user_id, 'manage_options' ) ) {
+		if ( user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'aspms_manage_scrum' ) ) {
 			return true;
 		}
 		$role = self::get_user_role( $user_id );

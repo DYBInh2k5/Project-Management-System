@@ -13,13 +13,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ASPMS_VERSION', '1.1.0' );
+define( 'ASPMS_VERSION', '1.2.0' );
 define( 'ASPMS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ASPMS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-db.php';
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-roles.php';
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-notifications.php';
+require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-integrations.php';
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-seeder.php';
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-rest.php';
 require_once ASPMS_PLUGIN_DIR . 'includes/class-aspms-app.php';
