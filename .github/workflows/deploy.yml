@@ -1,0 +1,45 @@
+name: Deploy Agile Scrum PMS to VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  package-plugin:
+    name: Build Plugin ZIP Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package WordPress plugin ZIP
+        run: |
+          mkdir -p dist/agile-scrum-pms
+          cp -r agile-scrum-pms.php includes assets blueprint.json README.md dist/agile-scrum-pms/
+          cd dist && zip -r ../agile-scrum-pms.zip agile-scrum-pms
+
+      - name: Upload plugin ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agile-scrum-pms-plugin
+          path: agile-scrum-pms.zip
+
+  deploy-vps:
+    name: Auto-Deploy to VPS via SSH
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_VPS_DEPLOY == 'true' }}
+    steps:
+      - name: Pull latest code and restart Docker services
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            cd ${{ vars.VPS_APP_DIR || '~/Project-Management-System' }}
+            git pull origin main
+            docker compose up -d
+            docker compose exec -T nginx nginx -s reload || true

@@ -1,0 +1,7 @@
+.env
+*.zip
+.DS_Store
+Thumbs.db
+db_data/
+wp_data/
+node_modules/

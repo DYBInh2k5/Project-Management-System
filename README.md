@@ -45,3 +45,20 @@ Sau đó mở trình duyệt tại `http://127.0.0.1:9400/wp-admin/admin.php?pag
 - `includes/class-aspms-rest.php`: WordPress REST API (`aspms/v1`).
 - `includes/class-aspms-app.php`: Giao diện WP Admin & Shortcode `[agile_scrum_pms]`.
 - `assets/css/aspms.css` & `assets/js/aspms.js`: Giao diện SPA hiện đại, hỗ trợ kéo thả Kanban & Sprint Planning.
+
+### Cách 3: Deploy lên VPS / Cloud (Docker + Nginx + MariaDB + Auto-Deploy GitHub)
+
+1. **Trên VPS (Ubuntu 22.04 / 24.04 - Oracle Cloud, AWS EC2, DigitalOcean, Vultr)**:
+   ```bash
+   git clone https://github.com/DYBInh2k5/Project-Management-System.git
+   cd Project-Management-System
+   cp .env.example .env
+   nano .env # Đổi mật khẩu DB_PASSWORD và DB_ROOT_PASSWORD
+   bash deploy/setup-vps.sh
+   ```
+2. Mở trình duyệt tới `http://<IP-VPS>` để hoàn tất cài đặt WordPress, sau đó vào **WP Admin → Plugins** kích hoạt **Agile Scrum Project Management System**.
+3. **Bật Auto-Deploy mỗi khi `git push` lên `main`**:
+   - Vào GitHub Repo → **Settings → Secrets and variables → Actions**:
+     - **Secrets**: thêm `VPS_HOST` (IP VPS), `VPS_USER` (vd `ubuntu` hoặc `root`), `VPS_SSH_KEY` (private SSH key).
+     - **Variables**: thêm `ENABLE_VPS_DEPLOY` = `true` (và tùy chọn `VPS_APP_DIR` nếu không đặt ở `~/Project-Management-System`).
+   - Ngoài ra, mỗi lần push code, GitHub Actions luôn tự động đóng gói sẵn file `agile-scrum-pms.zip` trong mục **Actions → Artifacts**.
